@@ -25,9 +25,14 @@ import com.cl.annotation.IgnoreAuth;
 import com.cl.annotation.SysLog;
 
 import com.cl.entity.YishengyuyueEntity;
+import com.cl.entity.YonghuEntity;
+import com.cl.entity.YishengEntity;
 import com.cl.entity.view.YishengyuyueView;
 
 import com.cl.service.YishengyuyueService;
+import com.cl.service.YonghuService;
+import com.cl.service.YishengService;
+import com.cl.service.NotificationService;
 import com.cl.service.TokenService;
 import com.cl.utils.PageUtils;
 import com.cl.utils.R;
@@ -47,6 +52,15 @@ import com.cl.utils.CommonUtil;
 public class YishengyuyueController {
     @Autowired
     private YishengyuyueService yishengyuyueService;
+
+    @Autowired
+    private YonghuService yonghuService;
+
+    @Autowired
+    private YishengService yishengService;
+
+    @Autowired
+    private NotificationService notificationService;
 
 
 
@@ -149,6 +163,10 @@ public class YishengyuyueController {
     public R save(@RequestBody YishengyuyueEntity yishengyuyue, HttpServletRequest request){
     	//ValidatorUtils.validateEntity(yishengyuyue);
         yishengyuyueService.insert(yishengyuyue);
+        
+        // 预约成功后自动创建通知记录
+        createNotifications(yishengyuyue);
+        
         return R.ok();
     }
     
@@ -160,7 +178,37 @@ public class YishengyuyueController {
     public R add(@RequestBody YishengyuyueEntity yishengyuyue, HttpServletRequest request){
     	//ValidatorUtils.validateEntity(yishengyuyue);
         yishengyuyueService.insert(yishengyuyue);
+        
+        // 预约成功后自动创建通知记录
+        createNotifications(yishengyuyue);
+        
         return R.ok();
+    }
+    
+    /**
+     * 创建通知记录
+     */
+    private void createNotifications(YishengyuyueEntity yishengyuyue) {
+        try {
+            // 获取用户信息
+            YonghuEntity yonghu = yonghuService.selectOne(
+                new EntityWrapper<YonghuEntity>().eq("zhanghao", yishengyuyue.getZhanghao())
+            );
+            
+            // 获取医生信息
+            YishengEntity yisheng = yishengService.selectOne(
+                new EntityWrapper<YishengEntity>().eq("yishengzhanghao", yishengyuyue.getYishengzhanghao())
+            );
+            
+            if (yonghu != null && yisheng != null) {
+                // 创建所有通知记录
+                notificationService.createNotifications(yishengyuyue, yonghu, yisheng);
+            }
+        } catch (Exception e) {
+            // 通知创建失败不影响预约流程，记录日志
+            System.err.println("创建通知记录失败：" + e.getMessage());
+            e.printStackTrace();
+        }
     }
 
 

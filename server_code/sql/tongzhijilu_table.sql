@@ -1,0 +1,26 @@
+-- 通知记录表
+CREATE TABLE IF NOT EXISTS `tongzhijilu` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键id',
+  `yuyuebianhao` varchar(200) DEFAULT NULL COMMENT '预约编号',
+  `yishengzhanghao` varchar(200) DEFAULT NULL COMMENT '医生账号',
+  `yishengxingming` varchar(200) DEFAULT NULL COMMENT '医生姓名',
+  `zhanghao` varchar(200) DEFAULT NULL COMMENT '账号',
+  `xingming` varchar(200) DEFAULT NULL COMMENT '用户姓名',
+  `shouji` varchar(200) DEFAULT NULL COMMENT '手机',
+  `jiuzhenshijian` datetime DEFAULT NULL COMMENT '就诊时间',
+  `tongzhileixing` varchar(200) DEFAULT NULL COMMENT '通知类型（1-预约成功通知 2-就诊前一天提醒 3-就诊当天提醒）',
+  `tongzhineirong` text COMMENT '通知内容',
+  `fasongzhuangtai` varchar(200) DEFAULT '0' COMMENT '发送状态（0-待发送 1-发送成功 2-发送失败）',
+  `fasongshijian` datetime DEFAULT NULL COMMENT '发送时间',
+  `jieshouzhuangtai` varchar(200) DEFAULT '0' COMMENT '接收状态（0-未接收 1-已接收 2-已读）',
+  `jieshoushijian` datetime DEFAULT NULL COMMENT '接收时间',
+  `chongshicishu` int(11) DEFAULT '0' COMMENT '重试次数',
+  `shibaiyuanyin` text COMMENT '失败原因',
+  `beizhu` text COMMENT '备注',
+  `addtime` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `yuyuebianhao` (`yuyuebianhao`),
+  KEY `zhanghao` (`zhanghao`),
+  KEY `fasongzhuangtai` (`fasongzhuangtai`),
+  KEY `jieshouzhuangtai` (`jieshouzhuangtai`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知记录';
