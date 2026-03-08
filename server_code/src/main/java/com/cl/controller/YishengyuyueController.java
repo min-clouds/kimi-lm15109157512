@@ -25,15 +25,18 @@ import com.cl.annotation.IgnoreAuth;
 import com.cl.annotation.SysLog;
 
 import com.cl.entity.YishengyuyueEntity;
+import com.cl.entity.TongzhisongjiluEntity;
 import com.cl.entity.view.YishengyuyueView;
 
 import com.cl.service.YishengyuyueService;
+import com.cl.service.TongzhisongjiluService;
 import com.cl.service.TokenService;
 import com.cl.utils.PageUtils;
 import com.cl.utils.R;
 import com.cl.utils.MPUtil;
 import com.cl.utils.MapUtils;
 import com.cl.utils.CommonUtil;
+import com.cl.utils.NotificationUtil;
 
 /**
  * 医生预约
@@ -47,6 +50,12 @@ import com.cl.utils.CommonUtil;
 public class YishengyuyueController {
     @Autowired
     private YishengyuyueService yishengyuyueService;
+    
+    @Autowired
+    private TongzhisongjiluService tongzhisongjiluService;
+    
+    @Autowired
+    private NotificationUtil notificationUtil;
 
 
 
@@ -145,10 +154,15 @@ public class YishengyuyueController {
      * 后端保存
      */
     @RequestMapping("/save")
+    @Transactional(rollbackFor = Exception.class)
     @SysLog("新增医生预约")
     public R save(@RequestBody YishengyuyueEntity yishengyuyue, HttpServletRequest request){
     	//ValidatorUtils.validateEntity(yishengyuyue);
         yishengyuyueService.insert(yishengyuyue);
+        // 创建通知记录（事务内）
+        notificationUtil.createNotificationsOnReservation(yishengyuyue);
+        // 异步发送通知（事务提交后）
+        asyncSendNotificationsAfterCommit(yishengyuyue);
         return R.ok();
     }
     
@@ -157,10 +171,40 @@ public class YishengyuyueController {
      */
     @SysLog("新增医生预约")
     @RequestMapping("/add")
+    @Transactional(rollbackFor = Exception.class)
     public R add(@RequestBody YishengyuyueEntity yishengyuyue, HttpServletRequest request){
     	//ValidatorUtils.validateEntity(yishengyuyue);
         yishengyuyueService.insert(yishengyuyue);
+        // 创建通知记录（事务内）
+        notificationUtil.createNotificationsOnReservation(yishengyuyue);
+        // 异步发送通知（事务提交后）
+        asyncSendNotificationsAfterCommit(yishengyuyue);
         return R.ok();
+    }
+    
+    /**
+     * 异步发送通知（事务提交后执行）
+     */
+    private void asyncSendNotificationsAfterCommit(YishengyuyueEntity yuyue) {
+        // 使用Spring事务同步机制，确保事务提交后再异步发送
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+            new org.springframework.transaction.support.TransactionSynchronizationAdapter() {
+                @Override
+                public void afterCommit() {
+                    // 查询刚创建的通知记录并异步发送
+                    com.baomidou.mybatisplus.mapper.EntityWrapper<TongzhisongjiluEntity> wrapper = 
+                        new com.baomidou.mybatisplus.mapper.EntityWrapper<>();
+                    wrapper.eq("zhanghao", yuyue.getZhanghao());
+                    wrapper.orderBy("addtime", false);
+                    wrapper.last("LIMIT 3");
+                    
+                    java.util.List<TongzhisongjiluEntity> records = tongzhisongjiluService.selectList(wrapper);
+                    for (TongzhisongjiluEntity record : records) {
+                        notificationUtil.sendNotificationAsync(record.getId());
+                    }
+                }
+            }
+        );
     }
 
 
@@ -181,18 +225,61 @@ public class YishengyuyueController {
      * 审核
      */
     @RequestMapping("/shBatch")
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @SysLog("审核医生预约")
     public R update(@RequestBody Long[] ids, @RequestParam String sfsh, @RequestParam String shhf){
         List<YishengyuyueEntity> list = new ArrayList<YishengyuyueEntity>();
+        List<YishengyuyueEntity> toNotifyList = new ArrayList<>();
+        boolean approved = "是".equals(sfsh) || "通过".equals(sfsh) || "审核通过".equals(sfsh);
+        
         for(Long id : ids) {
             YishengyuyueEntity yishengyuyue = yishengyuyueService.selectById(id);
-            yishengyuyue.setSfsh(sfsh);
-            yishengyuyue.setShhf(shhf);
-            list.add(yishengyuyue);
+            if (yishengyuyue != null) {
+                yishengyuyue.setSfsh(sfsh);
+                yishengyuyue.setShhf(shhf);
+                list.add(yishengyuyue);
+                toNotifyList.add(yishengyuyue);
+            }
         }
         yishengyuyueService.updateBatchById(list);
+        
+        // 创建审核通知（事务内）
+        for (YishengyuyueEntity yuyue : toNotifyList) {
+            notificationUtil.createAuditNotification(yuyue, approved, shhf);
+        }
+        
+        // 异步发送审核通知（事务提交后）
+        if (!toNotifyList.isEmpty()) {
+            asyncSendAuditNotificationsAfterCommit(toNotifyList, approved);
+        }
+        
         return R.ok();
+    }
+    
+    /**
+     * 异步发送审核通知（事务提交后执行）
+     */
+    private void asyncSendAuditNotificationsAfterCommit(List<YishengyuyueEntity> yuyueList, boolean approved) {
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+            new org.springframework.transaction.support.TransactionSynchronizationAdapter() {
+                @Override
+                public void afterCommit() {
+                    for (YishengyuyueEntity yuyue : yuyueList) {
+                        com.baomidou.mybatisplus.mapper.EntityWrapper<TongzhisongjiluEntity> wrapper = 
+                            new com.baomidou.mybatisplus.mapper.EntityWrapper<>();
+                        wrapper.eq("zhanghao", yuyue.getZhanghao());
+                        wrapper.like("tongzhileixing", "审核");
+                        wrapper.orderBy("addtime", false);
+                        wrapper.last("LIMIT 1");
+                        
+                        TongzhisongjiluEntity record = tongzhisongjiluService.selectOne(wrapper);
+                        if (record != null) {
+                            notificationUtil.sendNotificationAsync(record.getId());
+                        }
+                    }
+                }
+            }
+        );
     }
 
 

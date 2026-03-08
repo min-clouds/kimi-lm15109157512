@@ -50,4 +50,21 @@ mybatis-plus:
     cache-enabled: false
     call-setters-on-nulls: true
     #springboot 项目mybatis plus 设置 jdbcTypeForNull (oracle数据库需配置JdbcType.NULL, 默认是Other)
-    jdbc-type-for-null: 'null' 
+    jdbc-type-for-null: 'null'
+
+# 通知配置
+notification:
+  # 最大重试次数
+  max-retry-count: 3
+  # 定时任务执行间隔（毫秒）
+  retry-interval: 120000
+  # 初始重试延迟（毫秒）
+  initial-retry-delay: 5000
+
+# 线程池配置
+task:
+  pool:
+    core-size: 5
+    max-size: 10
+    queue-capacity: 100
+    thread-name-prefix: notification-async- 
